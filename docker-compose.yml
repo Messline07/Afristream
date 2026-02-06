@@ -1,0 +1,80 @@
+version: '3.8'
+
+services:
+  # Base de données PostgreSQL
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: afristream
+      POSTGRES_USER: afristream
+      POSTGRES_PASSWORD: password123
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - afristream-network
+
+  # Backend Node.js API
+  backend:
+    build: ./afristream-backend
+    environment:
+      DATABASE_URL: "postgresql://afristream:password123@postgres:5432/afristream?schema=public"
+      JWT_SECRET: "supersecretkey123"
+      PORT: 3001
+      BASE_URL: "http://${DOMAIN_Or_IP}" # Racine pour construction URLs (code ajoute /uploads)
+    volumes:
+      - uploads_data:/app/uploads
+    depends_on:
+      - postgres
+    networks:
+      - afristream-network
+
+  # Frontend Next.js
+  frontend:
+    build: 
+      context: ./afristream-frontend
+      args:
+        # Variables utilisées pendant le build pour générer les pages statiques/liens
+        NEXT_PUBLIC_API_URL: "http://${DOMAIN_Or_IP}/api"
+        NEXT_PUBLIC_HLS_URL: "http://${DOMAIN_Or_IP}/hls"
+        NEXT_PUBLIC_RTMP_URL: "rtmp://${DOMAIN_Or_IP}/live"
+    environment:
+      # Variables runtime (si supporté par l'app, sinon c'est le build arg qui compte)
+      NEXT_PUBLIC_API_URL: "http://${DOMAIN_Or_IP}/api"
+    depends_on:
+      - backend
+    networks:
+      - afristream-network
+
+  # Serveur de Streaming RTMP
+  nginx-rtmp:
+    build: ./nginx-rtmp
+    ports:
+      - "1935:1935" # RTMP direct
+    volumes:
+      - ./nginx-rtmp/nginx.conf:/etc/nginx/nginx.conf
+      - ./streams/hls:/var/streams/hls
+      - ./streams/records:/var/streams/records
+    networks:
+      - afristream-network
+
+  # Gateway (Reverse Proxy global)
+  gateway:
+    image: nginx:alpine
+    ports:
+      - "80:80"     # Web (Frontend + API + HLS)
+    volumes:
+      - ./nginx-gateway/nginx.conf:/etc/nginx/nginx.conf
+    depends_on:
+      - frontend
+      - backend
+      - nginx-rtmp
+    networks:
+      - afristream-network
+
+networks:
+  afristream-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  uploads_data:

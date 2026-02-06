@@ -1,0 +1,102 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  CREATOR
+  ADMIN
+}
+
+enum SubscriptionStatus {
+  FREE
+  PREMIUM
+}
+
+enum VideoType {
+  VOD
+  LIVE_REPLAY
+}
+
+enum LiveStatus {
+  OFFLINE
+  LIVE
+  ENDED
+}
+
+enum PaymentMethod {
+  MOMO
+  CELTIIS
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+model User {
+  id                 String             @id @default(uuid())
+  email              String             @unique
+  password           String
+  role               Role               @default(USER)
+  channelName        String?
+  avatar             String?
+  subscriptionStatus SubscriptionStatus @default(FREE)
+  subscriptionExpiry DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  videos   Video[]
+  lives    Live[]
+  payments Payment[]
+}
+
+model Video {
+  id           String    @id @default(uuid())
+  title        String
+  description  String?
+  videoUrl     String
+  thumbnailUrl String?
+  duration     Int?      @default(0) // In seconds
+  views        Int       @default(0)
+  type         VideoType @default(VOD)
+  creatorId    String
+  creator      User      @relation(fields: [creatorId], references: [id])
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model Live {
+  id           String     @id @default(uuid())
+  title        String
+  description  String?
+  streamKey    String     @unique
+  status       LiveStatus @default(OFFLINE)
+  hlsUrl       String?
+  thumbnailUrl String?
+  viewers      Int        @default(0)
+  creatorId    String
+  creator      User       @relation(fields: [creatorId], references: [id])
+  startedAt    DateTime?
+  endedAt      DateTime?
+  createdAt    DateTime   @default(now())
+}
+
+model Payment {
+  id            String        @id @default(uuid())
+  userId        String
+  user          User          @relation(fields: [userId], references: [id])
+  amount        Decimal       @db.Decimal(10, 2)
+  method        PaymentMethod
+  status        PaymentStatus @default(PENDING)
+  transactionId String?
+  phoneNumber   String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+}
